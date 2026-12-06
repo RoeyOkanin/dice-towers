@@ -39,8 +39,8 @@
     try { localStorage.setItem('dt.fullHint', 'no'); } catch (err) {}
   });
   bar.addEventListener('click', function () {
-    // inside the itch.io page: open the game on its own page first (there it fills the screen and can go on the Home Screen)
-    if (framed) { window.open(location.href, '_blank'); return; }
+    // inside the itch.io page: open the game's own fixed page (Tools/deploy-web.sh): there it fills the screen and can go on the Home Screen
+    if (framed) { window.open('https://roeyokanin.github.io/dice-towers/', '_blank'); return; }
     steps.style.display = 'flex';
   });
   steps.addEventListener('click', function () { steps.style.display = 'none'; });
