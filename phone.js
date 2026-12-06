@@ -3,6 +3,41 @@
 //  1. the game opened on its own page (not inside the itch.io page), in landscape: the bars almost vanish;
 //  2. that page added to the Home Screen: it opens like an app, with no bars at all (the meta tags in index.html).
 // This shows a small button that leads there. Other phones and computers use the real full screen.
+
+// iPhone / iPad sound (Roey 2026-12-06: "some films have sound and some don't"):
+//  1. the ring/silent switch mutes the game's own sound (music, clicks) but not the films: "playback" makes
+//     the page sound like a video app, so everything is heard (Safari 16.4+; older ones skip it);
+//  2. Unity makes a new <video> for every film, and an iPhone only lets a video play with sound when it was
+//     started by a touch: films that start on their own (the next story film, under the black) came out silent.
+//     So every touch "blesses" a few spare videos (play inside the touch), and Unity gets those when it asks
+//     for a new one (the blessing stays with the video when its film changes).
+(function () {
+  var apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  if (!apple) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+
+  var Spare = 6, spares = [], make = document.createElement.bind(document);
+  function bless() {
+    while (spares.length < Spare) {
+      var v = make('video');
+      v.setAttribute('playsinline', '');
+      v.preload = 'none';
+      v.src = 'StreamingAssets/oms_intro.mp4';
+      try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      v.pause();
+      v.removeAttribute('src');
+      try { v.load(); } catch (e) {}
+      spares.push(v);
+    }
+  }
+  window.addEventListener('touchend', bless, true);
+  window.addEventListener('click', bless, true);
+  document.createElement = function (tag, options) {
+    if (spares.length && String(tag).toLowerCase() === 'video') return spares.shift();
+    return make(tag, options);
+  };
+})();
+
 (function () {
   var ios = /iPhone|iPod/.test(navigator.userAgent);
   var app = window.navigator.standalone === true || window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
