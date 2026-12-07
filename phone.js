@@ -16,25 +16,56 @@
   if (!apple) return;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
 
-  var Spare = 6, spares = [], make = document.createElement.bind(document);
+  // Unity makes its film players early (the story films right at launch, before any touch) and starts them later
+  // from its own frame, never inside a touch: an iPhone then plays them silent or not at all (Roey 2026-12-07:
+  // "no sound in the trailer", three times). So:
+  //  - every video Unity makes is kept in a list;
+  //  - every touch "blesses" each one that is not playing (play + pause inside the touch, with sound on):
+  //    from then on the iPhone lets it play with sound whenever Unity starts it;
+  //  - a video Unity wanted to play but the phone held back is started for real inside the next touch;
+  //  - a video made after the last touch gets a spare that was blessed by it.
+  var Spare = 12, spares = [], made = [], make = document.createElement.bind(document), quiet = false;
+  var P = HTMLMediaElement.prototype, play = P.play, pause = P.pause;
+  P.play = function () {
+    if (!quiet) this.__want = true;
+    var me = this, p = play.apply(this, arguments);
+    if (!quiet && p && p.catch) p.catch(function (e) { if (e && e.name === 'NotAllowedError') me.__held = true; });
+    return p;
+  };
+  P.pause = function () { if (!quiet) this.__want = false; return pause.apply(this, arguments); };
+  function bless1(v) {
+    var m = v.muted; quiet = true;
+    try { v.muted = false; var p = play.call(v); if (p && p.catch) p.catch(function () {}); pause.call(v); } catch (e) {}
+    try { v.muted = m; } catch (e) {}
+    quiet = false;
+  }
   function bless() {
+    for (var i = 0; i < made.length; i++) {
+      var v = made[i];
+      if (v.__held && v.__want && v.paused) { v.__held = false; try { var p = play.call(v); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+      else if (v.paused && !v.__want) bless1(v);
+    }
     while (spares.length < Spare) {
-      var v = make('video');
-      v.setAttribute('playsinline', '');
-      v.preload = 'none';
-      v.src = 'StreamingAssets/oms_intro.mp4';
-      try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
-      v.pause();
-      v.removeAttribute('src');
-      try { v.load(); } catch (e) {}
-      spares.push(v);
+      var s = make('video');
+      s.setAttribute('playsinline', '');
+      s.preload = 'none';
+      s.src = 'StreamingAssets/oms_intro.mp4';
+      bless1(s);
+      s.removeAttribute('src');
+      s.preload = 'auto'; // (Unity waits for the film to load: a spare left on 'none' never got ready - the logo and story films 2-6 were skipped)
+      try { s.load(); } catch (e) {}
+      spares.push(s);
     }
   }
+  window.__dtVideos = made; // (test tools look at these)
   window.addEventListener('touchend', bless, true);
   window.addEventListener('click', bless, true);
   document.createElement = function (tag, options) {
-    if (spares.length && String(tag).toLowerCase() === 'video') return spares.shift();
-    return make(tag, options);
+    if (String(tag).toLowerCase() !== 'video') return make(tag, options);
+    var v = spares.length ? spares.shift() : make(tag, options);
+    made.push(v);
+    if (made.length > 40) made.shift();
+    return v;
   };
 })();
 
