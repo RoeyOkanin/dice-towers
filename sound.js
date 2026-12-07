@@ -26,3 +26,12 @@
     return connect.apply(this, arguments);
   };
 })();
+
+// Full screen on desktop: the browser can refuse it ("not granted"), for example when the click is not a real
+// user tap. Unity shows that as a scary "An error occurred" box. It is harmless: swallow it before Unity sees it.
+(function () {
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason; var s = String((r && r.message) || r || '');
+    if (/not granted|permissions check failed|fullscreen/i.test(s)) { e.preventDefault(); e.stopImmediatePropagation(); console.warn('full screen refused: ' + s); }
+  }, true);
+})();
