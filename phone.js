@@ -57,6 +57,33 @@
       spares.push(s);
     }
   }
+  // An iPhone ignores a video's volume (always full): Unity's soft fades between the story films did nothing,
+  // so every cut jumped (Roey 2026-12-07: "the passes from scene to scene are bad"). So a film's sound is sent
+  // through the page's sound engine (WebAudio), where a volume works: setting video.volume moves that gain.
+  var desc = Object.getOwnPropertyDescriptor(P, 'volume');
+  function gainOf(v) {
+    if (v.__gain) return v.__gain;
+    var c = (window.__dtContexts || [])[0];
+    if (!c || !c.createMediaElementSource) return null;
+    try {
+      var src = c.createMediaElementSource(v), g = c.createGain();
+      src.connect(g); g.connect(c.destination);
+      v.__gain = g;
+      desc.set.call(v, 1);
+      return g;
+    } catch (e) { return null; }
+  }
+  if (desc && desc.set) Object.defineProperty(P, 'volume', {
+    configurable: true,
+    get: function () { return this.__vol === undefined ? desc.get.call(this) : this.__vol; },
+    set: function (x) {
+      this.__vol = x;
+      var g = made.indexOf(this) >= 0 ? gainOf(this) : null;
+      if (g) { try { g.gain.setTargetAtTime(x, g.context.currentTime, 0.015); } catch (e) { g.gain.value = x; } }
+      else desc.set.call(this, x);
+    }
+  });
+
   window.__dtVideos = made; // (test tools look at these)
   window.addEventListener('touchend', bless, true);
   window.addEventListener('click', bless, true);
