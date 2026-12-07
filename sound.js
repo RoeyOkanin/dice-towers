@@ -16,6 +16,7 @@
     l.release.value = 0.2;
     connect.call(l, ctx.destination);
     limiters.set(ctx, l);
+    (window.__dtContexts = window.__dtContexts || []).push(ctx);
     return l;
   }
   var connect = AudioNode.prototype.connect;
@@ -34,4 +35,32 @@
     var r = e && e.reason; var s = String((r && r.message) || r || '');
     if (/not granted|permissions check failed|fullscreen/i.test(s)) { e.preventDefault(); e.stopImmediatePropagation(); console.warn('full screen refused: ' + s); }
   }, true);
+})();
+
+// Sound must work like in the Unity Editor, also on an iPhone (Roey 2026-12-07: logo and title were silent).
+// A phone gives a page no sound at all until the first touch. So:
+//  1. the game asks DT_soundReady() at launch (Plugins/DiceTowersWeb.jslib): before the first touch it shows
+//     TAP TO START, and only then starts the logo film and the music - all of it heard;
+//  2. every touch, and coming back to the page (after a call, the lock screen, another app), wakes the sound
+//     again if the phone stopped it ("suspended" / "interrupted").
+(function () {
+  var tapped = false;
+  function ctxs() { return window.__dtContexts || []; }
+  window.DT_soundReady = function () {
+    if (tapped) return true;
+    var c = ctxs();
+    for (var i = 0; i < c.length; i++) if (c[i].state === 'running') return true;
+    return false;
+  };
+  function wake() {
+    var c = ctxs();
+    for (var i = 0; i < c.length; i++) {
+      if (c[i].state !== 'running' && c[i].state !== 'closed') { try { var p = c[i].resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+    }
+  }
+  function touched() { tapped = true; wake(); }
+  ['touchend', 'pointerup', 'mousedown', 'keydown', 'click'].forEach(function (t) { window.addEventListener(t, touched, true); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { wake(); setTimeout(wake, 300); } });
+  window.addEventListener('pageshow', wake);
+  window.addEventListener('focus', wake);
 })();
